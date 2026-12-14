@@ -1,260 +1,115 @@
-# ⚙️ APS Failure Prediction using XGBoost and Optuna
+# APS Failure Prediction Using XGBoost and Optuna
 
-An end-to-end Machine Learning project for predicting Air Pressure
-System (APS) failures in heavy-duty vehicles using sensor data. The
-project focuses on cost-sensitive classification, hyperparameter
-optimization, and batch prediction through an interactive Streamlit
-application.
+## Overview
 
-------------------------------------------------------------------------
+This project predicts failures in the Air Pressure System (APS) of Scania trucks using sensor data.
 
-## 📌 Overview
+The model focuses on minimizing false negatives because failing to detect an actual failure is significantly more costly than raising a false alarm.
 
-The objective is to identify potential APS failures based on vehicle
-sensor readings while minimizing costly false-negative predictions.
+The project includes data analysis, feature reduction, model training, hyperparameter tuning, evaluation, and a locally running Streamlit application for making predictions from CSV files.
 
-Since missing an actual failure is significantly more expensive than
-generating a false alarm, this project adopts a cost-sensitive
-classification approach rather than optimizing accuracy alone.
+## Dataset
 
-The project covers the complete ML workflow, from data preprocessing and
-feature selection to model optimization, evaluation, and deployment.
+The project uses the [APS Failure at Scania Trucks dataset](https://archive.ics.uci.edu/dataset/421/aps+failure+at+scania+trucks) from the UCI Machine Learning Repository.
 
-## 📊 Dataset
+- Training samples: 60,000
+- Test samples: 16,000
+- Original features: 170
+- Selected features: 102
+- Target classes:
+  - `0`: Negative — APS failure does not occur.
+  - `1`: Positive — APS failure occurs.
 
-**Source:** [APS Failure at Scania Trucks -- UCI Machine Learning
-Repository](https://archive.ics.uci.edu/dataset/421/aps+failure+at+scania+trucks)
+The dataset is highly imbalanced, with approximately 59 negative samples for every positive sample.
 
-  Property            Description
-  ------------------- ---------------------------------------
-  Training samples    60,000
-  Test samples        16,000
-  Original features   170
-  Selected features   102
-  Target              Binary classification (`pos` / `neg`)
+## Methodology
 
-## 🛠️ Tech Stack
+### 1. Feature Reduction
 
--   **Python** -- Core programming language
--   **NumPy & Pandas** -- Data manipulation and numerical computation
--   **Matplotlib & Seaborn** -- Exploratory data analysis and
-    visualization
--   **Scikit-learn** -- Preprocessing, evaluation, and machine learning
-    utilities
--   **XGBoost** -- Gradient boosting classifier
--   **Optuna** -- Hyperparameter optimization using TPE
--   **Joblib** -- Model serialization and persistence
--   **Streamlit** -- Interactive model deployment
+Spearman rank correlation was used to reduce the original 170 features to 102 features using a correlation threshold of 0.1.
 
-## 🔬 Methodology
+### 2. Model Training
 
-### 1. Data Preprocessing
+An XGBoost classifier was trained to predict APS failures.
 
--   Loaded training and test datasets.
--   Analyzed missing values and feature distributions.
--   Encoded the target variable into binary values:
-    -   `0`: Negative
-    -   `1`: Positive
+Class imbalance was handled using the `scale_pos_weight` parameter.
 
-### 2. Feature Selection
+### 3. Cost-Sensitive Evaluation
 
-Used Spearman rank correlation to measure the relationship between
-individual sensor features and the target variable.
+A custom cost function was used:
 
-Features with near-zero or undefined correlations were removed using a
-threshold of 0.1.
-
-This reduced the feature space from 170 to 102 features.
-
-### 3. Handling Class Imbalance
-
-The dataset contains approximately 59 negative samples for every
-positive sample.
-
-To address this imbalance, XGBoost's `scale_pos_weight` parameter was
-used to assign greater importance to positive-class observations.
-
-### 4. Cost-Sensitive Learning
-
-Implemented a custom classification cost function:
-
-\[ Cost = 10(FP) + 500(FN) \]
+**Cost = 10 × FP + 500 × FN**
 
 Where:
+- FP = False Positives
+- FN = False Negatives
 
--   FP = False Positives
--   FN = False Negatives
+A false negative is assigned 50 times the cost of a false positive, reflecting the importance of detecting actual failures.
 
-False negatives receive a 50× higher penalty than false positives,
-reflecting the higher cost associated with missing an actual failure.
+### 4. Hyperparameter Optimization
 
-### 5. Hyperparameter Optimization
+Optuna with a Tree-structured Parzen Estimator (TPE) sampler was used for hyperparameter tuning.
 
-Used Optuna with its Tree-structured Parzen Estimator (TPE) sampler to
-optimize XGBoost hyperparameters.
+- Number of trials: 40
+- Cross-validation: 3-fold
+- Optimization objective: Minimize classification cost.
 
-  Configuration                                     Value
-  ------------------------ ------------------------------
-  Optimization trials                                  40
-  Cross-validation folds                                3
-  Optimization objective     Minimize classification cost
+Best hyperparameters:
 
-### 6. Model Training and Evaluation
+| Hyperparameter | Value |
+|---|---:|
+| n_estimators | 250 |
+| max_depth | 3 |
+| learning_rate | 0.05 |
+| subsample | 0.6 |
+| colsample_bytree | 0.7 |
 
--   Trained the final XGBoost classifier using the optimized
-    hyperparameters.
--   Generated positive-class probabilities using `predict_proba()`.
--   Applied a custom classification threshold to convert probabilities
-    into binary predictions.
--   Evaluated performance using a custom classification cost and
-    confusion matrix.
+### 5. Classification Threshold
 
-## ⚙️ Best Hyperparameters
+The model generates class probabilities. A custom classification threshold selected during model development is applied to the positive-class probability to determine the final prediction.
 
-  Hyperparameter         Value
-  -------------------- -------
-  `n_estimators`           250
-  `max_depth`                3
-  `learning_rate`         0.05
-  `subsample`              0.6
-  `colsample_bytree`       0.7
+The trained model and threshold are saved together using Joblib to ensure consistent predictions in the application.
 
-## 📈 Results
+## Model Evaluation
 
-### Test-set Confusion Matrix
+The test-set confusion matrix:
 
-                          Predicted Negative   Predicted Positive
-  --------------------- -------------------- --------------------
-  **Actual Negative**                 14,918                  707
-  **Actual Positive**                      5                  370
+| | Predicted Negative | Predicted Positive |
+|---|---:|---:|
+| Actual Negative | 14,918 (TN) | 707 (FP) |
+| Actual Positive | 5 (FN) | 370 (TP) |
 
-**Total Classification Cost: 9,570**
+Key results:
 
-The model identifies 370 out of 375 positive cases, achieving
-approximately 98.67% recall for the positive class.
+- Positive-class recall: **98.67%**
+- False negatives: **5**
+- Total classification cost: **9,570**
 
-## 🚀 Streamlit Deployment
+The model achieved high recall, successfully identifying most positive failure cases while minimizing costly false negatives.
 
-The trained model is deployed through an interactive Streamlit
-application that supports batch predictions using CSV uploads.
+## Streamlit Application
 
-### Application Features
+A Streamlit application was developed to provide a local interface for making predictions using the trained model.
 
--   Upload CSV files containing the 102 selected sensor attributes.
--   Automatically validate the required feature columns.
--   Generate predictions for multiple records in a single upload.
--   Calculate positive-class failure probabilities.
--   Apply the saved classification threshold.
--   Append prediction results to the original dataset.
--   Download the resulting CSV file.
+The application supports:
 
-### Prediction Output
+1. Uploading a CSV file containing the 102 required sensor features.
+2. Validating the presence of all required columns.
+3. Reordering input features to match the model's expected feature order.
+4. Generating failure probabilities and predictions.
+5. Displaying the prediction results.
+6. Downloading a CSV file containing the original data along with two additional columns:
+   - `failure_probability`
+   - `prediction`
 
-The application appends two columns to the uploaded dataset:
+The application runs locally on the user's machine using Streamlit. It is not hosted publicly or deployed to a cloud platform.
 
-  Column                  Description
-  ----------------------- --------------------------------------
-  `failure_probability`   Estimated probability of APS failure
-  `prediction`            Final binary classification
+## Project Structure
 
-Prediction labels:
-
--   `0`: No APS failure predicted.
--   `1`: APS failure predicted.
-
-### Model Persistence
-
-The trained model and its corresponding classification threshold are
-saved together using Joblib.
-
-``` python
-joblib.dump({
-    "model": model,
-    "threshold": THRESHOLD
-}, "aps_model.pkl")
-```
-
-The Streamlit application loads this artifact to perform predictions
-without requiring model retraining.
-
-## 📂 Project Structure
-
-``` text
+```text
 APS-Failure-Prediction/
-│
 ├── app.py
 ├── training.ipynb
 ├── aps_model.pkl
 ├── requirements.txt
 └── README.md
-```
-
-## 💻 Installation and Usage
-
-### 1. Clone the repository
-
-``` bash
-git clone YOUR_REPOSITORY_URL
-cd APS-Failure-Prediction
-```
-
-### 2. Install dependencies
-
-``` bash
-pip install -r requirements.txt
-```
-
-### 3. Run the Streamlit application
-
-``` bash
-streamlit run app.py
-```
-
-### 4. Generate predictions
-
-1.  Open the Streamlit application in your browser.
-2.  Upload a CSV file containing the required sensor attributes.
-3.  Click **Generate Predictions**.
-4.  Review the prediction summary and individual results.
-5.  Download the resultant CSV file.
-
-## 📚 Key Learnings
-
--   Handling highly imbalanced datasets.
--   Feature selection using Spearman rank correlation.
--   Cost-sensitive classification and custom loss evaluation.
--   Hyperparameter optimization using Optuna.
--   XGBoost model development and evaluation.
--   Probability-based classification and threshold optimization.
--   Model serialization using Joblib.
--   Deploying machine learning models using Streamlit.
--   Building batch inference pipelines for unseen sensor data.
-
-## 🔮 Future Improvements
-
--   Perform feature selection inside each cross-validation fold to avoid
-    data leakage.
--   Experiment with additional feature-selection techniques.
--   Optimize the classification threshold using validation data.
--   Compare XGBoost with LightGBM and CatBoost.
--   Explore model explainability using SHAP.
--   Improve probability calibration.
--   Add more comprehensive model monitoring and validation.
-
-## 🏁 Conclusion
-
-This project demonstrates an end-to-end approach to industrial failure
-prediction, where different classification errors have unequal
-consequences.
-
-Rather than relying solely on accuracy, the model is optimized around a
-custom cost function, making false-negative reduction a central
-objective.
-
-The Streamlit deployment interface extends the project beyond model
-development, providing a practical way to perform batch predictions on
-unseen sensor data.
-
-------------------------------------------------------------------------
-
-**Built with Python, XGBoost, Optuna and Streamlit.**
